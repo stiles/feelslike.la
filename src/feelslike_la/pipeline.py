@@ -64,10 +64,16 @@ def prepare_from_source(config: ForecastConfig, raw: Path, hours: int) -> Prepar
     air_inventory = inventory(paths["temperature"])
     if apparent_inventory.grid_fingerprint() != air_inventory.grid_fingerprint():
         raise ValueError("apparent and air temperature do not share a grid geometry")
-    if apparent_inventory.valid_times != air_inventory.valid_times:
+    # The two files can differ at the edges, so use only the valid times both carry.
+    shared_times = sorted(set(apparent_inventory.valid_times) & set(air_inventory.valid_times))
+    if not shared_times:
         raise ValueError("apparent and air temperature do not share valid times")
+    if len(shared_times) != len(apparent_inventory.valid_times) or len(shared_times) != len(
+        air_inventory.valid_times
+    ):
+        log.warning("valid times differ between elements; using the %s shared", len(shared_times))
 
-    window = select_hourly_window(apparent_inventory.valid_times, hours=hours)
+    window = select_hourly_window(shared_times, hours=hours)
     if not window.times:
         raise ValueError("no usable forecast hours in this source")
     log.info("time window: %s", window.note)
